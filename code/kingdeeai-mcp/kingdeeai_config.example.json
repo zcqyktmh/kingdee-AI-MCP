@@ -1,0 +1,8 @@
+{
+  "base_url": "https://<KINGDEE_HOST>",
+  "app_id": "<APP_ID>",
+  "client_secret": "<CLIENT_SECRET>",
+  "username": "<PROXY_USERNAME>",
+  "account_id": "<ACCOUNT_ID>",
+  "gateway_identity": "<X_ACGW_IDENTITY>"
+}

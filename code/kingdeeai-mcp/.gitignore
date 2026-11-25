@@ -1,0 +1,23 @@
+# Local credentials and environment-specific settings
+kingdeeai_config.json
+*.local.json
+.env
+.env.*
+!.env.example
+
+# Python / build outputs
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+*.class
+*.jar
+
+# Editor / operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

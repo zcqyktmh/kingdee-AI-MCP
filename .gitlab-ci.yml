@@ -1,0 +1,29 @@
+stages:
+  - mirror
+
+mirror_public_github:
+  stage: mirror
+  image: python:3.12-alpine
+  resource_group: public-github-mirror
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  before_script:
+    - apk add --no-cache git
+  script:
+    - |
+      set -eu
+      test -n "${GITHUB_MIRROR_TOKEN:-}" || { echo "Set masked GitLab CI/CD variable GITHUB_MIRROR_TOKEN"; exit 1; }
+      snapshot_dir="$(mktemp -d)"
+      mirror_dir="$(mktemp -d)"
+      python scripts/prepare_public_snapshot.py --source "$CI_PROJECT_DIR" --destination "$snapshot_dir"
+      git clone https://github.com/zcqyktmh/kingdee-AI-MCP.git "$mirror_dir"
+      git -C "$mirror_dir" checkout -B main
+      git -C "$mirror_dir" clean -fdx
+      if [ -n "$(git -C "$mirror_dir" ls-files)" ]; then git -C "$mirror_dir" ls-files -z | xargs -0 git -C "$mirror_dir" rm -rf --; fi
+      cp -R "$snapshot_dir"/. "$mirror_dir"/
+      git -C "$mirror_dir" config user.name "KingdeeAI Mirror"
+      git -C "$mirror_dir" config user.email "mirror"
+      git -C "$mirror_dir" add -A
+      git -C "$mirror_dir" commit -m "Mirror GitLab ${CI_COMMIT_SHORT_SHA}" || { test -z "$(git -C "$mirror_dir" status --porcelain)"; }
+      auth="$(printf 'x-access-token:%s' "$GITHUB_MIRROR_TOKEN" | base64 | tr -d '\n')"
+      git -C "$mirror_dir" -c "http.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:main
