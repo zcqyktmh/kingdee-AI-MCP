@@ -49,7 +49,44 @@ class DevKnowledgeTests(unittest.TestCase):
         result = search_guide(self.markdown)
         self.assertTrue(result["sections"])
         self.assertIn("来源", self.markdown)
-        self.assertIn("875422756559856128", self.markdown)
+        self.assertRegex(self.markdown, r"https://(?:vip|developer)\.kingdee\.com/")
+
+    def test_dcs_natural_questions_route_to_stage_checklists(self):
+        class Registry:
+            def __init__(self): self.tools = {}
+            def tool(self, name):
+                def register(fn):
+                    self.tools[name] = fn
+                    return fn
+                return register
+        registry = Registry()
+        register_dev_knowledge_tool(registry, GUIDE)
+        tool = registry.tools["kingdee_ai_suite_dev_knowledge"]
+        cases = {
+            "已有 DCS 项目，怎么初始化 Gradle 工程": "local_gradle",
+            "为什么在线构建依赖不一致": "build",
+            "构建成功，推送时显示未查询到关联环境": "release",
+            "字段做好了如何推送元数据": "metadata",
+            "Fortify 质量扫描没过": "quality",
+            "怎么创建 DCS 项目": "project",
+            "DCS build failed on CI": "build",
+        }
+        for query, stage in cases.items():
+            with self.subTest(query=query):
+                result = tool(query, 1)
+                flow = result["workflow"]
+                self.assertEqual(flow["stage"], stage)
+                self.assertFalse(flow["verified_live"])
+                self.assertIn("MCP 优先", flow["execution_policy"]["primary"])
+                self.assertIn("不静默切换网页", flow["execution_policy"]["gap"])
+                self.assertTrue(flow["checks"] and flow["sources"] and flow["next_step"])
+                self.assertLessEqual(len(result["matches"]), 1)
+        self.assertIn("kingdee_meta_get_form_schema", tool("推送元数据")["workflow"]["mcp_tools"])
+        self.assertEqual(tool("在线构建失败")["workflow"]["mcp_tools"], [])
+        self.assertNotIn("workflow", tool("PLM 物料标准化"))
+        self.assertEqual(len(tool()["workflow_topics"]), 6)
+        self.assertEqual(len(registry.tools), 2)
+
 
     def test_section_limit_is_validated(self):
         with self.assertRaises(ValueError):
