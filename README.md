@@ -1,5 +1,10 @@
 # mcpfy
 
+## KingdeeAI MCP 能力与验收
+
+- [功能与验收边界](code/kingdeeai-mcp/docs/MCP_CAPABILITIES.md)：按 PLM、项目云、供应链、开发与集成区分已实测、待验收和仅目录收录的能力。
+- [模块 README](code/kingdeeai-mcp/README.md)：运行方式、常用工具与写入确认要求。
+
 金蝶灵基/苍穹协同开发项目仓库。KingdeeAI MCP 服务作为独立模块放在 `code/kingdeeai-mcp/`，与仓库中的 `datamodel/`、`ks/`、`webapp/` 等目录并存。
 
 ## KingdeeAI MCP 环境配置
