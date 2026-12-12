@@ -1,0 +1,4 @@
+# Local KingdeeAI connection and delivery selections
+kingdeeai_config.json
+kingdeeai_push_targets.json
+account_profiles/

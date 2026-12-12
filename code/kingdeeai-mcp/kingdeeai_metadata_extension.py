@@ -22,6 +22,7 @@ _WRITE_ROUTES = {
     "setProperties": ("POST", f"{META_ROOT}/property/setProperties"),
     "buildMeta": ("POST", f"{META_ROOT}/buildMeta"),
     "setComplexProperty": ("POST", f"{META_ROOT}/property/setComplexProperty"),
+    "setReportFilterProperties": ("POST", f"{META_ROOT}/property/setProperties"),
     "addOperation": ("POST", f"{META_ROOT}/operation/addOperation"),
     "updateOperation": ("POST", f"{META_ROOT}/operation/updateOperation"),
     "addRule": ("POST", f"{META_ROOT}/rule/addRule"),
@@ -681,12 +682,15 @@ def register_metadata_tools(
         }
 
     @mcp.tool(name="kingdee_meta_plan_report_filters")
-    async def plan_report_filters(form_number: str, filter_fields: list[str]) -> dict[str, Any]:
-        """预览设置 ShowFilterFields；页面控件可能仍显示，须检查布局和运行界面。"""
+    async def plan_report_filters(form_number: str, filter_fields: list[str],
+                                  filter_config: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """预览完整报表过滤配置；同时配置过滤字段定义和常用过滤控件，避免只写 ShowFilterFields 导致页面无筛选项。"""
         form_number = (form_number or "").strip()
         if not form_number or not isinstance(filter_fields, list):
             raise ValueError("需要报表编码及字段标识数组")
         keys = [str(x).strip() for x in filter_fields if str(x).strip()]
+        if not keys or len(keys) != len(filter_fields) or len(set(keys)) != len(keys):
+            raise ValueError("filter_fields 必须是无空项、无重复项的字段标识数组")
         forms = await request(f"{META_ROOT}/queryForms", params={"keyword": form_number})
         hits = [x for x in forms.get("data", []) if str(x.get("formNumber", "")).casefold() == form_number.casefold()]
         if len(hits) != 1 or hits[0].get("modelType") != "ReportFormModel":
@@ -699,16 +703,50 @@ def register_metadata_tools(
             raise ValueError(f"以下标识不是该报表的字段：{'、'.join(unknown)}")
         if not any(x.get("type") == "ReportFilterAp" for x in rows):
             raise ValueError("该页面没有报表过滤控件（ReportFilterAp）")
-        body = {"formNumber": form_number, "elementKey": "reportfilterap",
-                "properties": {"ShowFilterFields": json.dumps(keys, ensure_ascii=False)}}
+        if filter_config is None:
+            filter_config = []
+            for key in keys:
+                field = next(x for x in rows if x.get("category") == "field" and x.get("key") == key)
+                item: dict[str, Any] = {"fieldPath": key, "displayName": field.get("name"), "fieldType": field.get("type")}
+                filter_config.append(item)
+        config_keys = [str(x.get("fieldPath") or "").strip() for x in filter_config if isinstance(x, dict)]
+        if len(config_keys) != len(filter_config) or config_keys != keys:
+            raise ValueError("filter_config 的 fieldPath 必须与 filter_fields 完全一致且顺序相同")
+        supported_types = {"TextField", "IntegerField", "BigIntField", "DecimalField", "DateField", "DateTimeField",
+                           "DateRangeField", "TimeField", "TimeRangeField", "CheckBoxField", "ComboField",
+                           "MulComboField", "CheckBoxGroupField", "BasedataField", "MulBasedataField", "OrgField",
+                           "UserField", "CurrencyField", "UnitField", "MaterielField", "CustomerField"}
+        for item in filter_config:
+            key = str(item.get("fieldPath") or "").strip()
+            field = next((x for x in rows if x.get("category") == "field" and x.get("key") == key), None)
+            if not field:
+                raise ValueError(f"字段 {key} 不存在")
+            if not item.get("displayName") or item.get("fieldType") not in supported_types:
+                raise ValueError(f"字段 {key} 缺少 displayName 或 fieldType 不受支持")
+            if item.get("fieldType") != field.get("type"):
+                raise ValueError(f"字段 {key} 类型为 {field.get('type')}，与配置类型 {item.get('fieldType')} 不一致")
+        filter_entries = []
+        for item in filter_config:
+            key = str(item["fieldPath"]).strip()
+            label = str(item.get("displayName") or "").strip()
+            filter_entries.append({
+                "key": key, "fieldName": key, "keyCaption": label,
+                "fieldCaption": label, "dataSourceId": "", "dataSourceCaption": "",
+                "compareTypeId": "", "compareTypeCaption": "",
+            })
+        body = {"formNumber": form_number, "elementKey": "reportfilterap", "properties": {
+            "ShowFilterFields": json.dumps(keys, ensure_ascii=False),
+            "ReportFilterFieldConfig": {"reportFilterFields": filter_entries},
+        }}
         schema = await request(f"{META_ROOT}/property/getPropertySchema", "POST", body={
             "formNumber": form_number, "elementKey": "reportfilterap"})
         _assert_properties_editable(schema, body["properties"])
         digest = _digest(schema)
-        return {"operation": "setProperties", "request_body": body, "schema_digest": digest,
-                "confirm_write": _digest({"operation": "setProperties", "body": body, "schema": digest}),
+        return {"operation": "setReportFilterProperties", "request_body": body,
+                "schema_digest": digest,
+                "confirm_write": _digest({"operation": "setReportFilterProperties", "body": body, "schema": digest}),
                 "filter_layout": _report_filter_layout(rows, form_number, keys),
-                "next_step": "提交后回读属性；检查多余控件 Invisible，刷新运行页面并逐项验证实际筛选。"}
+                "next_step": "提交后回读 ShowFilterFields 与 ReportFilterFieldConfig；若接口报告失败，先回读再决定是否重试。由用户刷新页面验证实际筛选。"}
 
     @mcp.tool(name="kingdee_meta_plan_report_fields")
     async def plan_report_fields(form_number: str, entity_key: str, fields: list[dict[str, Any]]) -> dict[str, Any]:
@@ -766,7 +804,7 @@ def register_metadata_tools(
             raise ValueError("operation 不在支持的写入接口中")
         if not isinstance(request_body, dict) or not request_body:
             raise ValueError("request_body 必须是非空 JSON 对象")
-        if operation == "setProperties":
+        if operation in {"setProperties", "setReportFilterProperties"}:
             names = request_body.get("properties")
             if not isinstance(names, dict) or not names:
                 raise ValueError("setProperties 的 properties 必须是非空对象")
@@ -794,7 +832,7 @@ def register_metadata_tools(
             raise ValueError("operation 不在支持的写入接口中")
         if not confirm_write:
             raise ValueError("缺少 plan_write 返回的 confirm_write")
-        if operation == "setProperties":
+        if operation in {"setProperties", "setReportFilterProperties"}:
             form_number, element_key = request_body.get("formNumber"), request_body.get("elementKey")
             names = request_body.get("properties")
             if not form_number or not element_key or not isinstance(names, dict) or not names:
@@ -829,9 +867,43 @@ def register_metadata_tools(
                 raise ValueError("setComboItems 需要 formNumber、elementKey 和 items 数组")
             payload = {"formNumber": request_body["formNumber"], "elementKey": request_body["elementKey"],
                        "complexType": "comboItems", "data": request_body["items"]}
-        result = await request(route, method, body=payload)
+        api_error = ""
+        try:
+            result = await request(route, method, body=payload)
+        except RuntimeError as exc:
+            if operation != "setReportFilterProperties":
+                raise
+            api_error = str(exc)
+            result = None
+        if operation == "setReportFilterProperties":
+            form_number, element_key = request_body.get("formNumber"), request_body.get("elementKey")
+            expected_properties = request_body.get("properties") or {}
+            actual_show = await request(f"{META_ROOT}/property/getProperties", "POST", body={
+                "formNumber": form_number, "elementKey": element_key, "propertyNames": ["ShowFilterFields"]})
+            actual_config = await request(f"{META_ROOT}/property/getProperties", "POST", body={
+                "formNumber": form_number, "elementKey": element_key, "propertyNames": ["ReportFilterFieldConfig"]})
+            show_value = ((actual_show.get("data") or {}).get("showFilterFields"))
+            try:
+                show_keys = json.loads(show_value) if isinstance(show_value, str) else show_value
+            except ValueError:
+                show_keys = None
+            config_value = ((actual_config.get("data") or {}).get("reportFilterFieldConfig") or {})
+            actual_entries = config_value.get("reportFilterFields") or []
+            expected_entries = (expected_properties.get("ReportFilterFieldConfig") or {}).get("reportFilterFields") or []
+            actual_signature = [(x.get("key"), x.get("fieldName"), x.get("keyCaption"), x.get("fieldCaption"))
+                                for x in actual_entries if isinstance(x, dict)]
+            expected_signature = [(x.get("key"), x.get("fieldName"), x.get("keyCaption"), x.get("fieldCaption"))
+                                  for x in expected_entries if isinstance(x, dict)]
+            if show_keys != expected_properties.get("ShowFilterFields") and show_keys != json.loads(expected_properties.get("ShowFilterFields", "[]")):
+                raise RuntimeError(f"过滤字段回读不一致；写入接口信息：{api_error or '无错误'}")
+            if actual_signature != expected_signature:
+                raise RuntimeError(f"过滤配置回读不一致；写入接口信息：{api_error or '无错误'}")
+            if api_error:
+                result = {"status": True, "message": "写入接口返回失败提示，但目标过滤配置已通过回读确认。",
+                          "api_message": api_error}
         return {"write_result": result, "verification_required": True,
-                "next_step": "写入后请重新读取表单结构/属性，核对实际结果；失败时不要盲目重试。"}
+                "readback_verified": operation == "setReportFilterProperties",
+                "next_step": "写入后请重新读取表单结构/属性，核对实际结果；失败时先回读，避免重复写入。"}
 
     @mcp.tool(name="kingdee_meta_get_export_files")
     async def get_export_files(form_number: str) -> Any:

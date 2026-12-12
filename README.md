@@ -79,7 +79,7 @@ python -m pip install -r requirements.txt
 ### 报表过滤与验收状态
 
 - `kingdee_meta_describe_report` 支持传入 `expected_filter_fields`，列出常用过滤区和表单根节点的字段控件候选项；候选项不等于实际可见，必须读取 `Invisible` 并刷新运行页面。
-- `kingdee_meta_plan_report_filters` 仅预览设置 `ShowFilterFields`；它不会自动隐藏其他字段控件，也不会绑定 Java 查询插件的过滤键。提交前检查布局，提交后验证客户、物料和日期的正反筛选，以及报表列和计算结果。
+- `kingdee_meta_plan_report_filters` 预览 `ShowFilterFields` 和 `ReportFilterFieldConfig.reportFilterFields`，校验字段键、顺序与类型。它不自动调整控件布局，也不绑定 Java 查询插件的过滤键。提交后分别回读两项属性，最后用测试数据验证实际筛选。
 - [LOCAL_ENV] 测试报表已按订单行直接关联销售出库，完成单笔样本与部分筛选验证；间接下推、多源分配、退货及多币种等仍须专项验收，不能据此认定适用于生产。详见 [报表开发与测试规范](code/kingdeeai-mcp/docs/REPORT_DEVELOPMENT.md)。
 
 仓库中的 [`kingdeeai-mcp-metadata`](skills/kingdeeai-mcp-metadata/SKILL.md) 是**与本仓库 KingdeeAI MCP 配合使用**的 Codex skill，不是独立 MCP 服务。它整理了标准应用和单据扩展、字段预览与提交、元数据和界面控件回读等流程；实际操作仍须连接并使用 KingdeeAI MCP，且以目标环境返回的应用、表单和实体标识为准。
@@ -106,6 +106,10 @@ Copy-Item -Force "skills\kingdeeai-mcp-metadata\SKILL.md" "$env:USERPROFILE\.cod
 - 元数据写入使用预览、确认提交和回读验证流程；业务单据的新增、提交和审核是不同操作。
 - 单元测试只验证本地逻辑，不代表已连接金蝶或完成在线写入。
 
+## 本地二开
+
+[本地二开操作手册](docs/LOCAL_MCP_DEVELOPMENT.md)说明已有标准工程、空仓库和未克隆时的处理方式。
+
 ## GitHub 公开镜像
 
-默认分支会由 GitLab CI 自动推送脱敏文件快照至 [GitHub 镜像](https://github.com/zcqyktmh/kingdee-AI-MCP)。首次使用前需按[镜像配置说明](docs/GITHUB_PUBLIC_MIRROR.md)添加 GitHub token CI/CD 变量。
+GitLab 为源，[GitHub 镜像](https://github.com/zcqyktmh/kingdee-AI-MCP)只接收经过公开审查的文件，不是整仓快照。自动同步仅覆盖配置清单内的文件；其余公开更新在审查后单独同步。见[镜像配置说明](docs/GITHUB_PUBLIC_MIRROR.md)。

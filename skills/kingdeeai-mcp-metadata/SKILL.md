@@ -91,3 +91,8 @@ description: 使用 KingdeeAI MCP 在金蝶苍穹开发平台查询或扩展标�
 - 分页上限默认 `max_pages=20 × page_size=500`，超出会截断并写入 `warnings`。
 - `material_number` 只过滤销售订单明细，销售出库列表接口不支持按物料过滤。
 - 可用的是官方标准目录的 v2 接口（1392 条），路径形如 `/v2/basedata/...`、`/v2/sm/...`、`/v2/im/...`、`/v2/sbd/...`、`/v2/base/...`，通过 `search_official_standard_apis` 搜、`call_official_standard_api` 调。
+
+## 报表过滤元数据
+
+- 使用 `kingdee_meta_plan_report_filters` 预览两项过滤属性。字段标识、顺序和类型必须与实际表单一致。
+- 单独检查控件布局及插件读取的过滤键。按写入确认流程提交后分别回读两个属性；回读通过不等于运行中的页面已验证。
