@@ -35,11 +35,11 @@ class MetadataTests(unittest.IsolatedAsyncioTestCase):
             if request.url.path.endswith('/queryForms'):
                 data = [{'formNumber': 'demo', 'modelType': 'ReportFormModel'}]
             elif request.url.path.endswith('/listElements'):
-                data = [{'category': 'field', 'key': 'customer'},
+                data = [{'category': 'field', 'key': 'customer', 'name': '客户', 'type': 'BasedataField'},
                         {'category': 'control', 'type': 'ReportFilterAp', 'key': 'reportfilterap'},
                         {'category': 'control', 'type': 'FieldAp', 'key': 'amount', 'parentKey': 'demo'}]
             elif request.url.path.endswith('/getPropertySchema'):
-                data = [{'propertyName': 'ShowFilterFields', 'editable': True}]
+                data = [{'propertyName': 'ShowFilterFields', 'editable': True}, {'propertyName': 'ReportFilterFieldConfig', 'editable': True}]
             else:
                 data = {}
             return httpx.Response(200, json={'status': True, 'data': data})

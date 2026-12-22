@@ -1,6 +1,6 @@
 import unittest
 
-from kingdeeai_sales_summary import merge_stages, sum_sales_rows
+from kingdeeai_sales_summary import filter_material_rows, merge_stages, sum_sales_rows
 
 ORDERS = [
     {
@@ -42,7 +42,7 @@ class SalesSummaryTests(unittest.TestCase):
         self.assertEqual(by_key["CUS-1"]["order_qty"], 15.0)
         self.assertEqual(by_key["CUS-1"]["order_amount_with_tax"], 1695.0)
         self.assertEqual(by_key["CUS-1"]["outbound_qty"], 7.0)
-        self.assertEqual(by_key["CUS-1"]["unshipped_qty"], 8.0)
+        self.assertEqual(by_key["CUS-1"]["period_order_minus_outbound_qty"], 8.0)
         self.assertEqual(by_key["CUS-2"]["outbound_qty"], 0.0)
         self.assertEqual(totals["order_qty"], 19.0)
         self.assertEqual(totals["outbound_qty"], 7.0)
@@ -73,7 +73,7 @@ class SalesSummaryTests(unittest.TestCase):
         rows, _ = merge_stages(sum_sales_rows([], "customer"), sum_sales_rows(OUTBOUNDS, "customer"))
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["key"], "CUS-1")
-        self.assertEqual(rows[0]["unshipped_qty"], -7.0)
+        self.assertEqual(rows[0]["period_order_minus_outbound_qty"], -7.0)
 
     def test_units_are_collected(self):
         rows = [{
@@ -96,6 +96,17 @@ class SalesSummaryTests(unittest.TestCase):
         _, totals = merge_stages(sum_sales_rows(rows, "customer"), {})
         self.assertTrue(totals["mixed_units"])
         self.assertEqual(totals["units"], ["kg", "pcs"])
+
+    def test_material_filter_keeps_only_matching_entries_without_mutating_input(self):
+        filtered = filter_material_rows(ORDERS, ["M1"], "订单")
+        self.assertEqual([entry["material_number"] for entry in filtered[0]["billentry"]], ["M1"])
+        self.assertEqual(len(ORDERS[0]["billentry"]), 2)
+        self.assertEqual(set(sum_sales_rows(filtered, "material")), {"M1"})
+
+    def test_material_filter_rejects_missing_details_or_codes(self):
+        for row in ({"billentry": []}, {"billentry": [{"qty": 1}]}):
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                filter_material_rows([row], ["M1"], "出库")
 
     def test_invalid_group_by(self):
         with self.assertRaises(ValueError):

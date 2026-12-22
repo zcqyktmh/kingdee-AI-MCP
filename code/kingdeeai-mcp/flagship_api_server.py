@@ -18,7 +18,7 @@ from kingdeeai_dev_knowledge import register_dev_knowledge_tool
 from kingdeeai_plm import register_plm_tools, require_verified_plm_read
 from kingdeeai_config import CONFIG_PATH, load_config
 from kingdeeai_dev_workspace import register_workspace_tool
-from kingdeeai_sales_summary import merge_stages, sum_sales_rows
+from kingdeeai_sales_summary import filter_material_rows, merge_stages, sum_sales_rows
 from kingdeeai_standard_validation import validate_required
 from kingdeeai_inventory_strategy import (
     register_data_integration_executor,
@@ -93,6 +93,16 @@ def _invalidate_access_token() -> None:
     global _cached_token, _token_expires_at
     _cached_token = None
     _token_expires_at = 0.0
+
+
+def _raise_business_failure(payload: Any, label: str) -> None:
+    """识别明确的顶层业务失败；明细级部分失败仍应由调用方逐条检查。"""
+    if not isinstance(payload, dict):
+        return
+    code = payload.get("errorCode")
+    if code not in (None, "", 0, "0") or payload.get("status") is False or payload.get("success") is False:
+        message = payload.get("message") or payload.get("msg") or payload.get("errorMessage") or code or "请求失败"
+        raise RuntimeError(f"{label}业务失败：{message}")
 
 
 def _validate_required(api: dict[str, Any], path_params: dict[str, Any], query_params: dict[str, Any], body: Any) -> None:
@@ -199,11 +209,7 @@ def _make_endpoint_tool(api: dict[str, Any]):
                 message = payload.get("message") or payload.get("msg") or "请求失败"
                 raise RuntimeError(f"金蝶 API {api['number']} 返回 HTTP {response.status_code} / {code}: {message}")
             raise RuntimeError(f"金蝶 API {api['number']} 返回 HTTP {response.status_code}")
-        if isinstance(payload, dict):
-            code = payload.get("errorCode")
-            if code not in (None, 0, "0"):
-                message = payload.get("message") or payload.get("msg") or f"金蝶错误码 {code}"
-                raise RuntimeError(f"金蝶 API {api['number']} 业务失败：{message}")
+        _raise_business_failure(payload, f"金蝶 API {api['number']}")
         return payload
 
     endpoint_tool.__name__ = _tool_name(api)
@@ -318,8 +324,7 @@ async def call_official_standard_api(api_id_or_number: str, body: Any = None, qu
     if response.is_error:
         msg = payload.get("message") or payload.get("msg") or "请求失败" if isinstance(payload, dict) else "请求失败"
         raise RuntimeError(f"官方 API {number} HTTP {response.status_code}: {msg}")
-    if isinstance(payload, dict) and payload.get("errorCode") not in (None, "", 0, "0"):
-        raise RuntimeError(f"官方 API {number} 业务失败：{payload.get('message') or payload.get('msg') or payload['errorCode']}")
+    _raise_business_failure(payload, f"官方 API {number}")
     return payload
 
 
@@ -353,11 +358,7 @@ async def _post_standard_api(path: str, request_body: dict[str, Any], label: str
             message = payload.get("message") or payload.get("msg") or "请求失败"
             raise RuntimeError(f"{label}返回 HTTP {response.status_code} / {code}: {message}")
         raise RuntimeError(f"{label}返回 HTTP {response.status_code}")
-    if isinstance(payload, dict):
-        code = payload.get("errorCode")
-        if code not in (None, 0, "0"):
-            message = payload.get("message") or payload.get("msg") or f"金蝶错误码 {code}"
-            raise RuntimeError(f"{label}业务失败：{message}")
+    _raise_business_failure(payload, label)
     return payload
 
 
@@ -504,7 +505,7 @@ async def sales_summary(
     page_size: int = 500,
     max_pages: int = 20,
 ) -> Any:
-    """只读销售汇总：按客户/物料/月份/日/客户+物料分组，汇总销售订单（下单）与销售出库（发货）两个阶段的数量、金额、价税合计及未出库差额。默认只统计已审核单据。"""
+    """只读销售汇总：按客户/物料/月份/日/客户+物料分组，汇总销售订单（下单）与销售出库（发货）两个阶段的数量、金额、价税合计及期间下单减发货差额（不代表订单未出库余额）。默认只统计已审核单据。"""
     group_by = (group_by or "customer").strip().lower()
     if group_by not in {"customer", "material", "month", "day", "customer_material", "none"}:
         raise ValueError("group_by 只能是 customer/material/month/day/customer_material/none")
@@ -549,13 +550,11 @@ async def sales_summary(
     if customer_number:
         order_filters["customer_number"] = list(customer_number)
         outbound_filters["customer_number"] = list(customer_number)
-    if material_number:
-        warnings.append("material_number 过滤只作用于销售订单明细，销售出库列表接口不支持按物料过滤，发货数据仍为该期间全量。")
     orders = await fetch("/sm/sm_salorder/query", order_filters, "销售订单查询")
     outbounds = await fetch("/im/im_saloutbill/getList", outbound_filters, "销售出库列表查询")
     if material_number:
-        wanted = {str(x) for x in material_number}
-        orders = [row for row in orders if any(str(e.get("material_number") or e.get("material_masterid_number")) in wanted for e in (row.get("billentry") or []))]
+        orders = filter_material_rows(orders, material_number, "销售订单")
+        outbounds = filter_material_rows(outbounds, material_number, "销售出库")
 
     order_map = sum_sales_rows(orders, group_by)
     outbound_map = sum_sales_rows(outbounds, group_by)
@@ -572,7 +571,7 @@ async def sales_summary(
         "rows": rows,
         "totals": totals,
         "warnings": warnings,
-        "note": "下单取销售订单（按订单日期）、发货取销售出库单（按出库业务日期）；默认只取已审核单据；数量按明细 qty 累加，金额取 amount（不含税）、价税合计取 amountandtax；未出库=下单-发货。字段为空按 0 处理。",
+        "note": "下单取销售订单（按订单日期）、发货取销售出库单（按出库业务日期）；默认只取已审核单据；数量按明细 qty 累加，金额取 amount（不含税）、价税合计取 amountandtax；期间下单减发货仅为同期流量差，不代表订单实际未出库余额；跨期、退货及源单关联须另行核对。字段为空按 0 处理。",
     }
 
 

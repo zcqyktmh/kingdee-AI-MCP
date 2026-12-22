@@ -25,6 +25,12 @@
 - 独立人员查询 MCP（`people_server.py`）。
 - PLM 标准 API：发现支持的操作，按官方参数执行查询及需确认的写操作。见下方 [PLM 使用说明](#plm-使用说明)。
 
+## 销售汇总口径
+
+`sales_summary` 的 `period_order_minus_outbound_qty` 是所选期间下单数量减同期间发货数量，不是按源订单追踪的未出库余额。旧字段 `unshipped_qty` 已移除，使用旧字段的调用方需要更新。按物料筛选时，订单和出库只累计匹配的明细；如果接口未返回可识别的物料明细，工具报错，不能据此输出汇总。跨期、退货、单位或币种不同等情况还须另行核对。
+
+标准 API 返回的顶层 `status=false`、`success=false` 或非零 `errorCode` 会报业务失败；批量接口的逐条结果和部分失败仍须按该接口响应结构检查。
+
 ## 文件
 
 - `flagship_api_server.py`：主 MCP 服务入口。

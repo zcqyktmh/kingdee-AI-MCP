@@ -160,6 +160,8 @@ MCP 提供先预览、再提交、写后回读的元数据工作方式。当前�
 
 ### 销售汇总工具 `sales_summary`
 
+> 下述为 2026-11-20 历史记录。当前版本返回 `period_order_minus_outbound_qty`（期间下单减发货），不代表订单未出库余额；物料筛选要求订单和出库均有可识别的明细。旧字段 `unshipped_qty` 已移除。
+
 新增只读工具 `sales_summary(start_date, end_date, group_by, org_number=None, page_size=500, max_pages=20)`，`group_by` 支持 `customer / material / month / day / customer_material / none`。下单取销售订单（`/v2/sm/sm_salorder/query`，按 `start_bizdate/end_bizdate`），发货取销售出库单（`/v2/im/im_saloutbill/getList`，按 `start_biztime/end_biztime`），返回每个分组的下单单据数、数量、不含税金额、价税合计，以及发货的同样指标和“未出库数量”（下单 − 发货）。
 
 2026-11-20 在 [LOCAL_ENV] 用真实单据验证：客户/[TEST_OBJECT] 下单 1 张 10 kg、价税合计 1130，发货 1 张 7 kg，未出库 3 kg；六种分组口径结果一致。聚合逻辑拆在 `kingdeeai_sales_summary.py`，配套 `test_sales_summary.py` 7 项单元测试。
