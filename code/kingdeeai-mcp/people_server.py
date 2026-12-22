@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 import uuid
@@ -12,9 +13,9 @@ import httpx
 import win32cred
 from mcp.server.fastmcp import FastMCP
 
-BASE_URL = "http://119.3.248.66:8090/ierp"
-APP_ID = "codex_kpi_ro"
-API_PATH = "/kapi/v2/deey/base/bos_user/RYCX"
+BASE_URL = os.environ.get("KINGDEE_PEOPLE_BASE_URL", "https://<KINGDEE_HOST>")
+APP_ID = os.environ.get("KINGDEE_PEOPLE_APP_ID", "<APP_ID>")
+API_PATH = os.environ.get("KINGDEE_PEOPLE_API_PATH", "<PEOPLE_API_PATH>")
 CREDENTIAL_TARGET = "KingdeeFlagshipPeopleMCP"
 
 mcp = FastMCP("kingdee-flagship-people")

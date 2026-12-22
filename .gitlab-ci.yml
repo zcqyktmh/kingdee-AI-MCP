@@ -6,24 +6,32 @@ mirror_public_github:
   image: python:3.12-alpine
   resource_group: public-github-mirror
   rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
   before_script:
     - apk add --no-cache git
   script:
     - |
       set -eu
-      test -n "${GITHUB_MIRROR_TOKEN:-}" || { echo "Set masked GitLab CI/CD variable GITHUB_MIRROR_TOKEN"; exit 1; }
-      snapshot_dir="$(mktemp -d)"
-      mirror_dir="$(mktemp -d)"
-      python scripts/prepare_public_snapshot.py --source "$CI_PROJECT_DIR" --destination "$snapshot_dir"
-      git clone https://github.com/zcqyktmh/kingdee-AI-MCP.git "$mirror_dir"
-      git -C "$mirror_dir" checkout -B main
-      git -C "$mirror_dir" clean -fdx
-      if [ -n "$(git -C "$mirror_dir" ls-files)" ]; then git -C "$mirror_dir" ls-files -z | xargs -0 git -C "$mirror_dir" rm -rf --; fi
-      cp -R "$snapshot_dir"/. "$mirror_dir"/
-      git -C "$mirror_dir" config user.name "KingdeeAI Mirror"
-      git -C "$mirror_dir" config user.email "mirror"
-      git -C "$mirror_dir" add -A
-      git -C "$mirror_dir" commit -m "Mirror GitLab ${CI_COMMIT_SHORT_SHA}" || { test -z "$(git -C "$mirror_dir" status --porcelain)"; }
+      source_current() {
+        current="$(git ls-remote origin "refs/heads/$CI_DEFAULT_BRANCH" | cut -f1)"
+        test -n "$current" || exit 1
+        test "$current" = "$CI_COMMIT_SHA"
+      }
+      source_current || { echo 'Skipped superseded source commit'; exit 0; }
+      work="$(mktemp -d)"
+      trap 'rm -rf "$work"' EXIT
+      mirror_dir="$work/github"
+      git clone --branch main --single-branch https://github.com/zcqyktmh/kingdee-AI-MCP.git "$mirror_dir"
+      python scripts/apply_public_mirror_overlay.py --source "$CI_PROJECT_DIR" --destination "$mirror_dir"
+      (cd "$mirror_dir/code/kingdeeai-mcp" && python -m unittest -q test_dev_knowledge)
+      git -C "$mirror_dir" add -- docs/DCS_MCP_WORKFLOW.md code/kingdeeai-mcp/kingdeeai_dev_knowledge.py code/kingdeeai-mcp/test_dev_knowledge.py
+      if git -C "$mirror_dir" diff --cached --quiet; then echo 'Mirror up to date'; exit 0; fi
+      test -n "${GITHUB_MIRROR_TOKEN:-}" || { echo 'Missing protected GITHUB_MIRROR_TOKEN'; exit 1; }
+      git -C "$mirror_dir" -c user.name='KingdeeAI Mirror' -c user.email='[REDACTED_EMAIL]' commit -m "Sync approved MCP files from GitLab ${CI_COMMIT_SHORT_SHA}"
+      source_current || { echo 'Skipped superseded source commit'; exit 0; }
       auth="$(printf 'x-access-token:%s' "$GITHUB_MIRROR_TOKEN" | base64 | tr -d '\n')"
-      git -C "$mirror_dir" -c "http.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:main
+      git -C "$mirror_dir" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/main
+      unset auth
+      expected="$(git -C "$mirror_dir" rev-parse HEAD)"
+      actual="$(git -C "$mirror_dir" ls-remote origin refs/heads/main | cut -f1)"
+      test "$actual" = "$expected"

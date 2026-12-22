@@ -15,7 +15,9 @@ import httpx
 from mcp.server.fastmcp import FastMCP
 from kingdeeai_metadata_extension import register_metadata_tools
 from kingdeeai_dev_knowledge import register_dev_knowledge_tool
-from kingdeeai_config import load_config
+from kingdeeai_plm import register_plm_tools, require_verified_plm_read
+from kingdeeai_config import CONFIG_PATH, load_config
+from kingdeeai_dev_workspace import register_workspace_tool
 from kingdeeai_sales_summary import merge_stages, sum_sales_rows
 from kingdeeai_standard_validation import validate_required
 from kingdeeai_inventory_strategy import (
@@ -32,7 +34,13 @@ APP_ID = _CONFIG["app_id"]
 MANIFEST = Path(__file__).with_name("api_catalog.json")
 STANDARD_MANIFEST = Path(__file__).with_name("official_standard_catalog.json")
 MAX_RESPONSE_BYTES = 1_000_000
-mcp = FastMCP("kingdee-flagship-existing-apis")
+mcp = FastMCP("kingdee-flagship-existing-apis", instructions=(
+    "金蝶二开：收到需求后，助手必须在每次修改本地 Java 源码前主动调用 get_local_development_workspace，不等用户触发。"
+    "从工作区和已确认上下文取参；仅在缺项或有歧义时请用户确认，由助手继续检查。核对实际环境的 DCS 项目仓库、本地权限、解决方案、模块和确切文件。"
+    "仅 ready_for_local_development=true 时才可在返回路径动手，不得绕过。"
+    "未识别解决方案时先明确新建名称和应用，并使用金蝶开发助手；不自动发布。"
+))
+register_workspace_tool(mcp, _CONFIG, CONFIG_PATH.parent)
 register_dev_knowledge_tool(mcp, Path(__file__).with_name("docs") / "AI_SUITE_DEVELOPMENT_KNOWLEDGE.md")
 _APIS: list[dict[str, Any]] = json.loads(MANIFEST.read_text(encoding="utf-8"))
 _BY_NUMBER = {str(api["number"]): api for api in _APIS}
@@ -142,6 +150,7 @@ def _make_endpoint_tool(api: dict[str, Any]):
         body: Any = None,
         confirm_write: str = "",
     ) -> Any:
+        require_verified_plm_read(api_id=str(api.get("id", "")), number=str(api["number"]), path=str(api["path"]))
         if writes and confirm_write != str(api["number"]):
             raise ValueError(f"这是 {method} 写接口。确认执行时将 confirm_write 设为 API 编码 {api['number']}；未发送任何请求。")
         path_values = path_params or {}
@@ -153,6 +162,7 @@ def _make_endpoint_tool(api: dict[str, Any]):
             route = route.replace("{" + field["placeholder"] + "}", quote(str(value), safe=""))
         if re.search(r"\{[^}]+\}", route):
             raise ValueError("路径中仍有未填写的参数")
+        require_verified_plm_read(path=route)
         if not route.startswith("/") or ".." in route.split("/"):
             raise ValueError("API 路径无效")
         credentials = _credentials()
@@ -284,6 +294,7 @@ async def call_official_standard_api(api_id_or_number: str, body: Any = None, qu
     if not api:
         raise ValueError("官方标准目录中没有该 ID/编码；先用 search_official_standard_apis 查找")
     method, path, number = str(api.get("method") or "POST").upper(), str(api.get("path") or ""), str(api["number"])
+    require_verified_plm_read(api_id=str(api.get("id", "")), number=number, path=path)
     if not path.startswith("/v2/") or ".." in path.split("/"):
         raise ValueError("官方目录中的 API 路径无效")
     write = bool(api.get("write", True))
@@ -313,6 +324,9 @@ async def call_official_standard_api(api_id_or_number: str, body: Any = None, qu
 
 
 register_inventory_strategy_tools(mcp, call_official_standard_api)
+
+
+register_plm_tools(mcp, call_official_standard_api)
 
 
 async def _post_standard_api(path: str, request_body: dict[str, Any], label: str) -> Any:

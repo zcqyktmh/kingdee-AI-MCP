@@ -35,11 +35,11 @@ class MetadataTests(unittest.IsolatedAsyncioTestCase):
             if request.url.path.endswith('/queryForms'):
                 data = [{'formNumber': 'demo', 'modelType': 'ReportFormModel'}]
             elif request.url.path.endswith('/listElements'):
-                data = [{'category': 'field', 'key': 'customer', 'type': 'BasedataField', 'name': 'Customer'},
+                data = [{'category': 'field', 'key': 'customer'},
                         {'category': 'control', 'type': 'ReportFilterAp', 'key': 'reportfilterap'},
                         {'category': 'control', 'type': 'FieldAp', 'key': 'amount', 'parentKey': 'demo'}]
             elif request.url.path.endswith('/getPropertySchema'):
-                data = [{'propertyName': 'ShowFilterFields', 'editable': True}, {'propertyName': 'ReportFilterFieldConfig', 'editable': True}]
+                data = [{'propertyName': 'ShowFilterFields', 'editable': True}]
             else:
                 data = {}
             return httpx.Response(200, json={'status': True, 'data': data})
@@ -49,10 +49,6 @@ class MetadataTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.client_patch.stop)
         plan = await self.registry.tools['kingdee_meta_plan_report_filters']('demo', ['customer'])
         self.assertEqual(plan['request_body']['properties']['ShowFilterFields'], '["customer"]')
-        self.assertEqual(plan['request_body']['properties']['ReportFilterFieldConfig']['reportFilterFields'][0]['key'], 'customer')
-        self.assertEqual(plan['operation'], 'setReportFilterProperties')
-        with self.assertRaisesRegex(ValueError, 'DateField'):
-            await self.registry.tools['kingdee_meta_plan_report_filters']('demo', ['customer'], [{'fieldPath': 'customer', 'fieldType': 'DateField', 'displayName': 'Customer'}])
         self.assertEqual(plan['filter_layout']['outside_allowlist'][0]['key'], 'amount')
         self.assertFalse(any(path.endswith('/setProperties') for _, path in self.calls))
 

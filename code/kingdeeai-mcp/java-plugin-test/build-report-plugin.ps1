@@ -14,7 +14,8 @@ if (-not (Test-Path $javac)) { $javac = "javac" }
 
 $sources = @(
     (Join-Path $PSScriptRoot "src\SalesSummaryReportPlugin.java"),
-    (Join-Path $PSScriptRoot "src\SalesOrderLineMerge.java")
+    (Join-Path $PSScriptRoot "src\SalesOrderLineMerge.java"),
+    (Join-Path $PSScriptRoot "src\SalesOrderAmountSummaryReportPlugin.java")
 )
 $out = Join-Path $PSScriptRoot "build\classes-report"
 New-Item -ItemType Directory -Force -Path $out | Out-Null
@@ -24,7 +25,22 @@ $jars = @(Get-ChildItem -Path $JarDirectory -Filter *.jar -ErrorAction Stop | Se
 $jars += @(Get-ChildItem -Path $SdkDirectory -Filter *.jar | Select-Object -ExpandProperty FullName)
 $classpath = ($jars -join ";")
 
-& $javac -encoding UTF-8 --release $JavaRelease -cp $classpath -d $out $sources
+$argFile = Join-Path $PSScriptRoot "build\javac-report.args"
+# javac argument files treat backslashes as escapes on Windows. Use forward
+# slashes so paths containing spaces or non-ASCII characters survive parsing.
+$javacClasspath = $classpath -replace "\\", "/"
+$javacOut = $out -replace "\\", "/"
+$javacSources = @($sources | ForEach-Object { $_ -replace "\\", "/" })
+$argLines = @(
+    "-encoding", "UTF-8", "--release", $JavaRelease,
+    "-cp", ('"' + $javacClasspath + '"'),
+    "-d", ('"' + $javacOut + '"')
+)
+$argLines += @($javacSources | ForEach-Object { '"' + $_ + '"' })
+[System.IO.File]::WriteAllLines($argFile, $argLines, [System.Text.UTF8Encoding]::new($false))
+
+# Use a javac argument file: complete mservice classpaths can exceed Windows' command-line limit.
+& $javac "@$argFile"
 if ($LASTEXITCODE -ne 0) { throw "javac 编译失败" }
 
 New-Item -ItemType Directory -Force -Path (Split-Path $OutputJar) | Out-Null
@@ -33,5 +49,5 @@ if (Test-Path $OutputJar) { Remove-Item $OutputJar -Force }
 if ($LASTEXITCODE -ne 0) { throw "打包失败" }
 
 Write-Host "已生成 $OutputJar"
-Write-Host "下一步：把 jar 放入 mservice 的 /mservice/lib（或按现有部署方式挂载），重启 Pod，"
-Write-Host "然后在报表查询插件位置（targetType=REPORT_QUERY_PLUGIN）注册并启用，回读并运行验证。"
+Write-Host "下一步：按目标环境的持久化部署方式更新插件 JAR，重启 mservice，"
+Write-Host "再通过 KingdeeAI MCP 将报表插件注册到目标 ReportForm 并回读确认。"

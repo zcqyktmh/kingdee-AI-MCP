@@ -18,14 +18,19 @@
 - 测试客户、物料及 2026-11-20 起止日期组合能查到样本；选择另一物料返回无数据；订单日期止设为 2026-11-19 返回无数据。客户仅验证了匹配场景，未构造其他客户的反向样本。
 - 本地订单行聚合测试覆盖同物料不同订单、拆分出库累计、重复关联和物料不一致；不能替代平台多单、多来源及并发测试。
 
-## 报表过滤元数据
+## 销售订单及发货通知明细报表
 
-- 将筛选字段的键与顺序同时设置在 `ShowFilterFields` 和 `ReportFilterFieldConfig.reportFilterFields`；前者不能替代后者。日期使用 `DateField`，基础资料使用实际字段类型。
-- 检查常用筛选字段位于 `reportcommfilterpanelap` 且可见，展示列不要当作筛选字段。插件读取的过滤键必须与元数据一致。
-- 用 MCP 预览并提交后分别回读这两个属性；如果出现报错，不直接重试，先确认保存状态。回读通过只证明配置正确，实际页面查询与数据口径仍需测试。
+- `java-plugin-test/src/SalesOrderAmountSummaryReportPlugin.java` 使用 `REPORT_QUERY_PLUGIN` 的 `getColumns()` 返回报表列。列顺序固定为：订单号、客户编码、客户名称、物料编码、物料名称、规格型号、订单数量、订单含税单价、订单价税合计、发货通知单号、发货通知单数量、发货通知单价税合计。不要为这些动态列重复创建可见的根级 `FieldAp`。
+- 报表粒度为销售订单明细与其来源发货通知明细的关联：每张发货通知一行；未关联发货通知的订单明细保留一行，通知单号为空、通知数量和价税合计显示 0。拆分发货不得跨通知合并；按来源订单主键和来源分录主键关联，并校验物料主标识。
+- 客户、物料和订单日期起止是四个过滤条件，界面顺序为“开始日期、结束日期、客户、物料”。客户/物料用对应主档的 `BasedataField`，日期用 `DateField`；必须同时设置 `reportfilterap.ShowFilterFields` 和 `reportfilterap.ReportFilterFieldConfig.reportFilterFields`，两者键及顺序一致。仅配置 `ShowFilterFields` 不足以生成可操作筛选项。
+- 四个对应 `FieldAp` 必须移到 `reportcommfilterpanelap` 并设为可见。展示列的根级 `FieldAp` 设 `Invisible=true`，不能把订单展示列加入过滤列表。写后回读两个属性、过滤控件类型、`Invisible` 和 parentKey；平台可能提示“所有属性设置未生效”但实际已保存，遇到错误先回读确认，不得直接重试。
+- 本租户未提供 `/property/setReportFilters` 路由（返回 404）；正确做法是通过 `/property/setProperties` 同时设置上述两个属性。使用自定义查询插件时，不要臆造 `dataSourceId` 或 `compareTypeId`；查询插件读取的过滤键须与元数据键一致。
+- 插件读取筛选值时验证基础资料对象类型及编码/主键；订单日期止按次日零点作排他边界。先按筛选条件查询已审核订单，再仅查询这些订单来源的已审核发货通知。
+- 订单数量、订单含税单价、订单价税合计取销售订单明细；发货通知数量和金额取通知明细。数量和金额保留两位小数，金额为源单价税合计；不跨币种换算或汇总。
+- 元数据回读能确认列字段、过滤字段白名单、`ReportFilterFieldConfig`、字段类型及控件隐藏/布局属性；这不等于页面查询或实际数据验证。按用户偏好，若用户声明自行测试，MCP 工作流止于元数据回读，不打开浏览器；用户自行执行页面查询时，应覆盖无筛选、单客户、单物料、起止日期边界、无通知行和一订单行多通知等场景。
 
 ## 构建与部署
 
-- 编译前确认目标平台版本和 SDK；避免把大量无关 JAR 全量纳入 classpath。构建必须包含 `SalesSummaryReportPlugin.java` 和 `SalesOrderLineMerge.java`，检查退出码及实际生成 JAR 的哈希和 class 内容。
+- 编译前确认目标平台版本和 SDK；避免把大量无关 JAR 全量纳入 classpath。构建必须包含 `SalesSummaryReportPlugin.java`、`SalesOrderLineMerge.java` 和 `SalesOrderAmountSummaryReportPlugin.java`，检查退出码及实际生成 JAR 的哈希和 class 内容。Windows `javac` 参数文件内路径统一用正斜杠，避免反斜杠转义破坏中文或含空格路径。
 - 当前 [LOCAL_ENV] 通过 ConfigMap 加 initContainer 持久化插件：先备份 ConfigMap 和原 JAR，更新后滚动重启并等 Pod Ready，核对 ConfigMap/JAR 哈希，再通过页面回归。旧脚本直接复制 Pod 临时目录并删除 Pod 的方式不适用于该部署，不要误认为持久化。
 - 业务测试前核对数据来源和统计口径；发布前分别验证有匹配、无匹配、日期边界、跨期出库、拆单、重复及异常情况，保留回滚方案。MCP 工具输出或代码推送不等于平台部署及业务验收。

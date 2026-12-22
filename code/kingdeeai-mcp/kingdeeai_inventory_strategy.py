@@ -62,7 +62,7 @@ var results = $batch_action(
         'required_mapping_fields': sorted(required),
         'mapping_notes': [
             'masterid：物料主档主键；createorg：创建组织。二者共同定位现有库存信息记录。',
-            'manustrategy：在集成方案映射中设置为目标制造策略（dydev 已核对 MTO20 的名称为“按订单生产，隔离库存”）；基础资料引用的实际映射值须由方案字段映射验证。',
+            'manustrategy：在集成方案映射中设置为目标制造策略（测试环境曾核对 MTO20 的名称为“按订单生产，隔离库存”）；基础资料引用的实际映射值须由方案字段映射验证。',
             '脚本匹配到已有记录时沿用 fid 并标记 UPDATE，同时保留已有 ctrlstrategy。帖子示例会把未匹配项保留为 INSERT；执行前必须确认输入清单与目标组织下的库存信息逐条唯一匹配，避免意外新增。',
         ],
         'target_data_script': script,

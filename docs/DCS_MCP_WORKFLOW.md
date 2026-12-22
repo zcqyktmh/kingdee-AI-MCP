@@ -4,4 +4,4 @@
 
 工具只返回指引及现有 MCP 查询入口，不会连接 DCS 或天梯执行发布。开发和业务验收优先用实测可用的 MCP 工具，保留调用与回读证据。没有通过 MCP 验证的步骤单独记录，不用浏览器或模拟结果算作 MCP 验收。
 
-[金蝶开发部署入门](https://vip.kingdee.com/knowledge/751105661492026880)
+[金蝶开发部署入门](https://vip.kingdee.com/knowledge/[REDACTED_ID])

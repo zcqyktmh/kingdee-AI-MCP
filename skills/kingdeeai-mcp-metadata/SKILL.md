@@ -59,6 +59,14 @@ description: 使用 KingdeeAI MCP 在金蝶苍穹开发平台查询或扩展标�
 
 - DTS 导出的 1198 条 v3 路由在当前租户 `enabled` 全为 0，即未发布：调用只会得到 404/405（`路径为【/x】的API可能被禁用了或不存在`）。`list_existing_apis` 现在会返回 `published` 标记并给出提示，看到 `published:false` 就不要硬试。
 
+## 报表过滤元数据注意事项（2026-11-27 实测）
+
+- 报表过滤项必须同时写入 `reportfilterap.ShowFilterFields` 与 `ReportFilterFieldConfig.reportFilterFields`，字段键和顺序一致；仅写 `ShowFilterFields` 可能导致筛选项不显示。
+- 当前销售订单通知明细报表过滤顺序为“开始日期、结束日期、客户、物料”；日期为 `DateField`，客户/物料为 `BasedataField`。对应控件需在 `reportcommfilterpanelap` 下且 `Invisible=false`，展示列控件应从过滤区域移出并隐藏。
+- 该环境的 `/property/setReportFilters` 返回 404；使用受支持的 `/property/setProperties` 设置两项属性。平台可能在写入成功后仍返回“所有属性设置未生效”，必须分别回读两个属性后判断，避免盲目重试。
+- 自定义查询插件场景不要猜 `dataSourceId`、`compareTypeId`；插件消费的过滤键必须与两个过滤元数据配置完全一致。基础资料字段的资料类型必须从字段定义或元数据回读确认，无法确认时要求显式提供，不要按名称推断。
+- 元数据回读不等于运行页面筛选验证。用户要求自己测试时，不打开浏览器；交代已验证的元数据状态及页面尚待用户验证的边界。
+
 ## 报表页面（2026-11-20 实测）
 
 - 报表（`ReportFormModel`，源页面 `bos_rpttpl`）**没有纯元数据的数据源**：根节点 69 个属性里只有 `Plugins / FilterForm / AsynQuery`，布局是进度条 + 报表过滤控件 + 工具栏 + 报表列表 + 空数据提示，没有数据集或 SQL 属性。
@@ -91,8 +99,3 @@ description: 使用 KingdeeAI MCP 在金蝶苍穹开发平台查询或扩展标�
 - 分页上限默认 `max_pages=20 × page_size=500`，超出会截断并写入 `warnings`。
 - `material_number` 只过滤销售订单明细，销售出库列表接口不支持按物料过滤。
 - 可用的是官方标准目录的 v2 接口（1392 条），路径形如 `/v2/basedata/...`、`/v2/sm/...`、`/v2/im/...`、`/v2/sbd/...`、`/v2/base/...`，通过 `search_official_standard_apis` 搜、`call_official_standard_api` 调。
-
-## 报表过滤元数据
-
-- 使用 `kingdee_meta_plan_report_filters` 预览两项过滤属性。字段标识、顺序和类型必须与实际表单一致。
-- 单独检查控件布局及插件读取的过滤键。按写入确认流程提交后分别回读两个属性；回读通过不等于运行中的页面已验证。

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="local-token" content="__LOCAL_TOKEN__">
+<meta name="kingdee-panel-build" content="20261212.4">
+<title>KingdeeAI MCP · 项目同步配置</title>
+<style>
+*{box-sizing:border-box} :root{font-family:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;color:#152842;background:#eef3f9;line-height:1.55}
+body{margin:0} header{background:#122b4b;color:#fff;padding:30px 24px}
+.frame,main{max-width:1030px;margin:0 auto} header .frame{display:flex;justify-content:space-between;gap:20px;align-items:center}
+h1{margin:4px 0 0;font-size:30px;letter-spacing:.02em} .brand{font-size:13px;color:#a7cdf8;font-weight:700}
+.badge{border:1px solid #527098;border-radius:999px;padding:5px 11px;font-size:12px;white-space:nowrap}
+main{padding:22px 24px 42px} section{background:#fff;border:1px solid #d7e2f0;border-radius:12px;margin-bottom:15px;padding:19px 22px}
+h2{font-size:18px;margin:0 0 12px;display:flex;gap:10px;align-items:center}
+.num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:7px;background:#e6f0ff;color:#1950a0;font-size:13px}
+p{margin:7px 0;color:#415670;font-size:14px} .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap} #message{font-weight:650}
+.error{color:#a32026} button,input,select,textarea{font:inherit}
+button{cursor:pointer;border:0;border-radius:8px;background:#145bad;color:#fff;padding:9px 14px;font-weight:650}
+button.secondary{background:#e8eff9;color:#183f70} button:disabled{opacity:.42;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+label{font-size:13px;font-weight:650;display:block} select,input,textarea{display:block;width:100%;margin:5px 0 2px;padding:8px 9px;border-radius:7px;border:1px solid #b8c9dd;background:#fff;color:#142d4d}
+[disabled]{opacity:.65} #destination{overflow-wrap:anywhere}
+details summary{cursor:pointer;font-weight:700} details>div{margin-top:11px} textarea{resize:vertical}
+pre{background:#142b46;color:#e5efff;border-radius:8px;padding:12px;overflow:auto;max-height:390px;white-space:pre;font-size:12px}
+:focus-visible{outline:3px solid #699ce2;outline-offset:2px}
+@media(max-width:700px){.grid,.grid.two{grid-template-columns:1fr} main{padding:14px}header{padding:20px}.brand{font-size:12px}h1{font-size:23px}section{padding:15px}}
+</style>
+<script src="panel.js" defer></script>
+</head>
+<body>
+<header><div class="frame"><div><div class="brand">KINGDEEAI MCP</div><h1>项目同步配置</h1></div><span class="badge">仅本机访问</span></div></header>
+<main>
+<section><h2><span class="num">01</span>连接账套</h2><div class="row">
+<label>账套<select id="profile"><option>正在读取账套…</option></select></label>
+<button id="connect">读取关联项目</button><span id="env">使用已有 MCP 配置与 Ego 登录</span></div>
+<p id="message" role="status" aria-live="polite">未连接。先在 Ego 登录对应账套，再读取项目。</p>
+<details id="account-setup"><summary>账套连接配置</summary>
+<div class="grid two">
+<label>服务地址<input id="base_url" type="url" autocomplete="off" placeholder="例如 http://地址:端口/ierp"></label>
+<label>应用 ID<input id="app_id" autocomplete="off"></label>
+<label>代理用户名<input id="username" autocomplete="off"></label>
+<label>数据中心 ID<input id="account_id" autocomplete="off"></label>
+<label>AccessToken 密钥<input id="client_secret" type="password" autocomplete="new-password"></label>
+<label>网关身份（x-acgw-identity）<input id="gateway_identity" type="password" autocomplete="new-password"></label>
+</div>
+<p>已有密钥不回显。留空保留原值。保存后网页可重新读取项目；已经运行的 MCP 进程要重新连接才会换用新配置。</p>
+<div class="row"><button class="secondary" id="save-config">保存当前账套</button><button class="secondary" id="add-profile">另存为新账套</button><button class="secondary" id="reload-config">重新读取配置</button></div>
+</details>
+</section>
+<section><h2><span class="num">02</span>选择项目和分支</h2>
+<div class="grid">
+<label>关联项目<select id="project" disabled><option value="">先连接账套</option></select></label>
+<label>绑定仓库<select id="repo" disabled><option value="">先选项目</option></select></label>
+<label>目标分支<select id="branch" disabled><option value="">先选仓库</option></select></label>
+</div><p id="destination">未选择同步目标。</p><label>本地 Git 工作目录<input id="worktree" spellcheck="false" placeholder="例如 D:\项目仓库\cq123"></label>
+<p>填写所选仓库的本地克隆根目录。保存时核对 origin 和当前分支，不会自动切换或修改本地配置。</p>
+<div class="row"><button id="save-target" disabled>验证并保存推送目标</button><span id="saved-target" role="status">当前账套尚未保存推送目标。</span></div></section>
+<section><details id="source"><summary>03　源码同步（可选）</summary>
+<p>在已保存的 Git 工作目录内开发；所选 Java / Kotlin 文件按仓库相对路径原样同步。先预览差异，不会自动推送或改变平台默认分支。</p>
+<label>待同步文件（相对于本地 Git 工作目录，每行一个）
+<textarea id="files" rows="4" spellcheck="false" placeholder="com/example/ReportPlugin.java"></textarea></label>
+<div class="row"><button class="secondary" id="handoff-template">下载交接模板</button><label>导入 MCP 开发交接单<input id="handoff-file" type="file" accept=".json,application/json"></label></div>
+<div class="row"><button class="secondary" id="preview" disabled>生成差异预览</button><button id="push" disabled>确认并推送</button></div>
+<pre id="diff" hidden></pre>
+</details></section>
+<p>读取来源：金蝶协同开发平台的「已关联项目」与绑定 GitLab 仓库。字段与表单元数据不通过此页推送。</p>
+</main></body></html>
