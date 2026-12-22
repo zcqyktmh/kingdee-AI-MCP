@@ -1,8 +1,14 @@
 # 金蝶云星空旗舰版 / 金蝶 AI 套件 MCP（KingdeeAI MCP）
 
+[English introduction](README.en.md)
+
 KingdeeAI MCP 是面向 **金蝶云星空旗舰版 / 金蝶 AI 套件** 的 MCP 服务，让支持 MCP 的 AI 助手通过金蝶开放接口查询业务数据、查找 API，以及辅助功能开发、Java 插件二开、灵基表单和报表开发。它使用目标环境的应用身份和权限，能否调用具体接口取决于版本、授权和接口发布状态。
 
 本仓库同时包含灵基/苍穹协同开发工程；MCP 程序位于 `code/kingdeeai-mcp/`。这里的星空旗舰版 / AI 套件指本项目对接的产品环境，不应直接视为其他金蝶产品或其他部署环境均可兼容。
+
+KingdeeAI MCP is a Model Context Protocol server for **Kingdee Cloud Star Flagship Edition / Kingdee AI Suite**. It helps MCP clients query ERP data, discover APIs, and assist with Java plugin, report and metadata development.
+
+产品名称说明：金蝶官方公告中将“金蝶 AI 星空（原金蝶云·星空旗舰版）”升级为“金蝶 AI 套件”，详见[金蝶官方公告](https://www.kingdee.com/notice/62051)。名称相近的金蝶产品有不同版本和接口，实际兼容性仍需在目标环境核对。
 
 **适合谁**：使用金蝶云星空旗舰版 / AI 套件的实施顾问、业务人员和二次开发人员，以及希望将金蝶能力接入 MCP 客户端的开发者。
 
